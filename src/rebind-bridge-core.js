@@ -419,7 +419,7 @@ async function runBridgeHandshakeWithRetry(options) {
         }, options.context);
 
         if (!shouldTryNextCandidate(error) && !retryableBridgeError(error)) {
-          throw error;
+          break;
         }
       }
     }
@@ -502,7 +502,8 @@ function bridgeCandidateDescriptors(descriptor) {
   return uniquePaths([
     descriptor.path,
     "/",
-    "/mcp"
+    "/mcp",
+    "/stream"
   ]).map((path) => descriptorWithPath(descriptor, path));
 }
 

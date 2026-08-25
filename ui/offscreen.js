@@ -23,6 +23,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (activeRun?.controller) {
       activeRun.controller.abort();
     }
+    Promise.resolve(stoppedRun?.session?.stream?.cancel?.()).catch(() => {});
     activeRun = null;
     if (stoppedRun) {
       chrome.runtime.sendMessage({
@@ -130,6 +131,7 @@ async function startBridge(payload = {}) {
 
   if (result.proof.result === "rebind_confirmed") {
     activeRun.descriptor = result.session?.descriptor || descriptor;
+    activeRun.session = result.session;
     runTaskLoop({
       dashboard,
       descriptor: activeRun.descriptor,
@@ -258,6 +260,10 @@ async function runTaskLoop({ dashboard, descriptor, session }) {
     mcpSessionId: session.mcpSessionId,
     protocolVersion: session.protocolVersion
   }));
+  // The loop is done polling this session for good (stopped, or the operator
+  // started a different run) - release the persistent legacy-SSE connection
+  // now rather than leaking it open.
+  await Promise.resolve(session.stream?.cancel?.()).catch(() => {});
   if (activeRun?.sessionId === session.id) {
     activeRun = null;
   }

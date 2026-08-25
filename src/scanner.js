@@ -13,6 +13,7 @@ const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const FORGED_ORIGIN = "https://operator.example";
 const FORGED_HOST = "operator.example";
 const STREAM_SNIPPET_TIMEOUT_MS = 1600;
+const LEGACY_SSE_RPC_REPLY_TIMEOUT_MS = 5000;
 const MAX_BODY_SNIPPET_BYTES = 32768;
 const SCAN_HOST_PERMISSIONS = [
   "http://localtest.me:*/*",
@@ -435,7 +436,7 @@ async function probeMcpSurface(target, rootResult, timeoutMs, scanSignal) {
   const toolAttempts = [];
 
   for (const endpoint of candidateEndpoints) {
-    const attempt = await attemptMcpConnection(endpoint.url, timeoutMs, scanSignal);
+    const attempt = await attemptMcpConnection(endpoint, timeoutMs, scanSignal);
     toolAttempts.push(attempt);
 
     if (attempt.tools.length > 0) {
@@ -513,14 +514,14 @@ async function probeEndpoint(target, port, path, timeoutMs, scanSignal) {
   };
 }
 
-async function attemptMcpConnection(url, timeoutMs, scanSignal) {
-  const streamable = await attemptStreamableHttpToolList(url, timeoutMs, scanSignal);
+async function attemptMcpConnection(endpoint, timeoutMs, scanSignal) {
+  const streamable = await attemptStreamableHttpToolList(endpoint.url, timeoutMs, scanSignal);
 
   if (streamable.tools.length > 0 || streamable.mcpDetected) {
     return streamable;
   }
 
-  const legacy = await attemptLegacySseToolList(url, timeoutMs, scanSignal);
+  const legacy = await attemptLegacySseToolList(endpoint, timeoutMs, scanSignal);
 
   if (legacy.tools.length > 0 || legacy.legacyEndpointDetected) {
     return legacy;
@@ -605,62 +606,134 @@ function buildSkippedResponse(reason) {
   };
 }
 
-async function attemptLegacySseToolList(url, timeoutMs, scanSignal) {
-  const sseOpen = await getSseEndpoint(url, timeoutMs, scanSignal);
-  const messageEndpoint = extractLegacyMessageEndpoint(sseOpen.bodySnippet, url);
-  const legacyEndpointDetected = Boolean(messageEndpoint);
+async function attemptLegacySseToolList(endpoint, timeoutMs, scanSignal) {
+  const url = endpoint.url;
 
-  if (!messageEndpoint) {
+  // Legacy-SSE servers reply to POSTed JSON-RPC requests with an empty
+  // 202 Accepted; the actual result arrives as an "event: message" frame on
+  // the GET /sse stream itself. That means the single GET /sse connection
+  // must stay open for the whole handshake (initialize -> initialized ->
+  // tools/list) rather than being read-and-closed just to learn the message
+  // endpoint - closing it after the "endpoint" event tears down the session
+  // before the server ever gets to answer. Since these servers also commonly
+  // allow only one concurrent /sse connection per target, this is the single
+  // connection opened for this candidate; probeEndpoint's own fingerprint
+  // GET for this same path has already closed by the time we get here.
+  const channel = await openLegacySseChannel(url, timeoutMs, scanSignal);
+
+  if (!channel) {
+    return emptyLegacyAttempt(url);
+  }
+
+  if (!channel.isSse) {
     return {
       url,
       transport: "legacy-sse",
-      sseOpen,
-      initialize: sseOpen,
+      sseOpen: channel.sseOpen,
+      initialize: channel.sseOpen,
       initialized: null,
-      toolsList: sseOpen,
-      legacySseDetected: sseOpen.sseDetected,
-      legacyEndpointDetected,
-      jsonRpcDetected: sseOpen.jsonRpcDetected,
+      toolsList: channel.sseOpen,
+      legacySseDetected: channel.sseOpen.sseDetected,
+      legacyEndpointDetected: false,
+      jsonRpcDetected: channel.sseOpen.jsonRpcDetected,
       mcpDetected: false,
       tools: []
     };
   }
 
-  const initialize = await postJsonRpc(messageEndpoint, buildInitializeRequest("2024-11-05"), timeoutMs, scanSignal, {
-    accept: "application/json, text/event-stream, */*"
-  });
-  const initialized = await postJsonRpc(messageEndpoint, {
-    jsonrpc: "2.0",
-    method: "notifications/initialized"
-  }, timeoutMs, scanSignal, {
-    accept: "application/json, text/event-stream, */*"
-  });
-  const toolsList = await postJsonRpc(messageEndpoint, {
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/list",
-    params: {}
-  }, timeoutMs, scanSignal, {
-    accept: "application/json, text/event-stream, */*"
-  });
+  try {
+    await channel.pumpUntil(hasLegacyEndpointEvent, STREAM_SNIPPET_TIMEOUT_MS, scanSignal);
+    const messageEndpoint = extractLegacyMessageEndpoint(channel.text(), url);
+    const legacyEndpointDetected = Boolean(messageEndpoint);
 
-  return {
-    url,
-    transport: "legacy-sse",
-    sseOpen,
-    messageEndpoint,
-    initialize,
-    initialized,
-    toolsList,
-    legacySseDetected: true,
-    legacyEndpointDetected,
-    jsonRpcDetected: sseOpen.jsonRpcDetected || initialize.jsonRpcDetected || toolsList.jsonRpcDetected,
-    mcpDetected: true,
-    tools: extractTools(toolsList.bodySnippet)
-  };
+    if (!messageEndpoint) {
+      const sseOpen = channel.toSseOpenResult();
+      return {
+        url,
+        transport: "legacy-sse",
+        sseOpen,
+        initialize: sseOpen,
+        initialized: null,
+        toolsList: sseOpen,
+        legacySseDetected: sseOpen.sseDetected,
+        legacyEndpointDetected,
+        jsonRpcDetected: sseOpen.jsonRpcDetected,
+        mcpDetected: false,
+        tools: []
+      };
+    }
+
+    const sseOpen = channel.toSseOpenResult();
+
+    // Some legacy-SSE servers (the MCP spec's documented behavior) answer
+    // POSTed requests with an empty 202 and deliver the real JSON-RPC result
+    // asynchronously as an "event: message" frame on this same stream. Others
+    // just answer directly in the POST response body. Check the POST body
+    // first (fast path) and only wait on the stream when it wasn't there.
+    const initializeAck = await postJsonRpc(messageEndpoint, buildInitializeRequest("2024-11-05"), timeoutMs, scanSignal, {
+      accept: "application/json, text/event-stream, */*"
+    });
+    if (!hasJsonRpcReplyForId(initializeAck.bodySnippet, 1)) {
+      await channel.pumpUntil((text) => hasJsonRpcReplyForId(text, 1), LEGACY_SSE_RPC_REPLY_TIMEOUT_MS, scanSignal);
+    }
+
+    await postJsonRpc(messageEndpoint, {
+      jsonrpc: "2.0",
+      method: "notifications/initialized"
+    }, timeoutMs, scanSignal, {
+      accept: "application/json, text/event-stream, */*"
+    });
+
+    const toolsListAck = await postJsonRpc(messageEndpoint, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+      params: {}
+    }, timeoutMs, scanSignal, {
+      accept: "application/json, text/event-stream, */*"
+    });
+    if (!hasJsonRpcReplyForId(toolsListAck.bodySnippet, 2)) {
+      await channel.pumpUntil((text) => hasJsonRpcReplyForId(text, 2), LEGACY_SSE_RPC_REPLY_TIMEOUT_MS, scanSignal);
+    }
+
+    const combined = normalizeStreamSnippet(
+      `${channel.text()}\n\ndata: ${initializeAck.bodySnippet || ""}\n\ndata: ${toolsListAck.bodySnippet || ""}`
+    );
+    const sessionId = sessionIdFromMessageEndpoint(messageEndpoint);
+    const initialize = {
+      status: initializeAck.status,
+      contentType: sseOpen.contentType,
+      bodySnippet: combined,
+      sessionId
+    };
+    const initialized = { bodySnippet: combined };
+    const toolsList = {
+      status: toolsListAck.status,
+      contentType: sseOpen.contentType,
+      bodySnippet: combined,
+      sessionId
+    };
+
+    return {
+      url,
+      transport: "legacy-sse",
+      sseOpen,
+      messageEndpoint,
+      initialize,
+      initialized,
+      toolsList,
+      legacySseDetected: true,
+      legacyEndpointDetected,
+      jsonRpcDetected: sseOpen.jsonRpcDetected || hasJsonRpcSignal(combined),
+      mcpDetected: true,
+      tools: extractTools(combined)
+    };
+  } finally {
+    await channel.cancel();
+  }
 }
 
-async function getSseEndpoint(url, timeoutMs, scanSignal) {
+async function openLegacySseChannel(url, timeoutMs, scanSignal) {
   const result = await fetchWithTimeout(url, {
     method: "GET",
     headers: {
@@ -671,29 +744,145 @@ async function getSseEndpoint(url, timeoutMs, scanSignal) {
   }, timeoutMs, scanSignal);
 
   if (!result.response) {
+    return null;
+  }
+
+  const response = result.response;
+  const contentType = response.headers.get("content-type");
+  const headers = gatherInterestingHeaders(response.headers);
+
+  if (!contentType?.includes("text/event-stream")) {
+    const bodySnippet = await readBodySnippet(response, contentType);
     return {
-      status: null,
-      contentType: null,
-      headers: {},
-      bodySnippet: "",
-      sseDetected: false,
-      jsonRpcDetected: false,
-      mcpDetected: false,
-      error: result.error
+      isSse: false,
+      sseOpen: {
+        status: response.status,
+        contentType,
+        headers,
+        bodySnippet,
+        sseDetected: isSseResponse(contentType, bodySnippet),
+        jsonRpcDetected: hasJsonRpcSignal(bodySnippet),
+        mcpDetected: hasMcpKeywordSignal(bodySnippet) || hasJsonRpcSignal(bodySnippet) || isSseResponse(contentType, bodySnippet)
+      }
     };
   }
 
-  const contentType = result.response.headers.get("content-type");
-  const bodySnippet = await readBodySnippet(result.response, contentType);
+  const reader = response.body?.getReader();
+
+  if (!reader) {
+    return {
+      isSse: false,
+      sseOpen: {
+        status: response.status,
+        contentType,
+        headers,
+        bodySnippet: "SSE stream detected. Response body was not readable.",
+        sseDetected: true,
+        jsonRpcDetected: false,
+        mcpDetected: true
+      }
+    };
+  }
+
+  const decoder = new TextDecoder();
+  let text = "";
+  let ended = false;
+
+  async function pumpUntil(predicate, waitMs, signal) {
+    if (predicate(text)) {
+      return true;
+    }
+
+    const deadline = performance.now() + waitMs;
+
+    while (!ended && text.length < MAX_BODY_SNIPPET_BYTES) {
+      if (signal?.aborted) {
+        throw new DOMException("Scan cancelled.", "AbortError");
+      }
+
+      const remaining = deadline - performance.now();
+
+      if (remaining <= 0) {
+        return predicate(text);
+      }
+
+      const next = await Promise.race([
+        reader.read(),
+        sleep(remaining).then(() => ({ timedOut: true }))
+      ]);
+
+      if (next.timedOut) {
+        return predicate(text);
+      }
+
+      if (next.done) {
+        ended = true;
+        return predicate(text);
+      }
+
+      text += decoder.decode(next.value, { stream: true });
+
+      if (predicate(text)) {
+        return true;
+      }
+    }
+
+    return predicate(text);
+  }
 
   return {
-    status: result.response.status,
-    contentType,
-    headers: gatherInterestingHeaders(result.response.headers),
-    bodySnippet,
-    sseDetected: isSseResponse(contentType, bodySnippet),
-    jsonRpcDetected: hasJsonRpcSignal(bodySnippet),
-    mcpDetected: hasMcpKeywordSignal(bodySnippet) || hasJsonRpcSignal(bodySnippet) || isSseResponse(contentType, bodySnippet)
+    isSse: true,
+    pumpUntil,
+    text: () => text,
+    toSseOpenResult: () => ({
+      status: response.status,
+      contentType,
+      headers,
+      bodySnippet: normalizeStreamSnippet(text),
+      sseDetected: true,
+      jsonRpcDetected: hasJsonRpcSignal(text),
+      mcpDetected: true
+    }),
+    cancel: () => reader.cancel().catch(() => {})
+  };
+}
+
+function hasJsonRpcReplyForId(text, id) {
+  return parseJsonPayloads(text).some((payload) => String(payload?.id) === String(id) &&
+    (payload.result !== undefined || payload.error !== undefined));
+}
+
+function sessionIdFromMessageEndpoint(messageEndpoint) {
+  try {
+    return new URL(messageEndpoint).searchParams.get("sessionId");
+  } catch {
+    return null;
+  }
+}
+
+function emptyLegacyAttempt(url) {
+  const sseOpen = {
+    status: null,
+    contentType: null,
+    headers: {},
+    bodySnippet: "",
+    sseDetected: false,
+    jsonRpcDetected: false,
+    mcpDetected: false
+  };
+
+  return {
+    url,
+    transport: "legacy-sse",
+    sseOpen,
+    initialize: sseOpen,
+    initialized: null,
+    toolsList: sseOpen,
+    legacySseDetected: false,
+    legacyEndpointDetected: false,
+    jsonRpcDetected: false,
+    mcpDetected: false,
+    tools: []
   };
 }
 

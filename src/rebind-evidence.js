@@ -2,6 +2,7 @@ const RESULT_VALUES = new Set([
   "not_tested",
   "rebind_confirmed",
   "blocked_by_host_validation",
+  "blocked_by_auth",
   "blocked_by_lna",
   "blocked_by_cors",
   "dns_not_rebound",

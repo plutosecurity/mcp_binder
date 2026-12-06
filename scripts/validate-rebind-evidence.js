@@ -198,7 +198,6 @@ try {
   assertEqual(progressScan.summary.scanned, 3, "scan progress fixture scans every requested port");
   assertEqual(progressEvents.some((event) => event.phase === "ports" && event.completed === 3 && event.total === 3), true, "scan progress reports completed port phase");
   assertEqual(progressEvents.some((event) => event.phase === "endpoints"), true, "scan progress reports endpoint phase");
-  assertEqual(progressEvents.some((event) => event.phase === "headers"), true, "scan progress reports header phase");
 } finally {
   await close(server);
 }
@@ -385,6 +384,48 @@ try {
   assertEqual(authAfterInitialize.proof.mcp.toolsError.status, 401, "bridge records tools/list auth-block status");
 } finally {
   await close(authAfterInitializeServer);
+}
+
+const refusalCases = [
+  { port: 20392, status: 401, headers: { "www-authenticate": "Bearer" }, message: "Unauthorized", expected: "blocked_by_auth", label: "401 maps to auth" },
+  { port: 20393, status: 403, headers: { "www-authenticate": "Bearer error=\"invalid_token\"" }, message: "Forbidden", expected: "blocked_by_auth", label: "403 with WWW-Authenticate maps to auth" },
+  { port: 20394, status: 403, headers: {}, message: "Invalid Host header: x.rebind.example.test:20394", expected: "blocked_by_host_validation", label: "403 without WWW-Authenticate stays host validation" }
+];
+for (const refusal of refusalCases) {
+  const refusalServer = await listenRefusingBridge(refusal.port, refusal.status, refusal.headers, refusal.message);
+  try {
+    const refused = await runRebindBridge({
+      finding: { id: `finding-${refusal.port}`, port: refusal.port },
+      descriptor: {
+        provider: "custom-url",
+        mode: "manual",
+        launchUrl: `http://127.0.0.1:${refusal.port}/mcp`,
+        probeUrl: `http://127.0.0.1:${refusal.port}/mcp`,
+        host: "127.0.0.1",
+        port: refusal.port,
+        path: "/mcp",
+        transport: "streamable",
+        campaignId: `c-refusal-${refusal.port}`,
+        metadata: {}
+      },
+      dashboard: createMemoryDashboard({ now: () => "2026-07-14T00:00:00.000Z" }),
+      fetchImpl: fetch,
+      sessionId: `session-refusal-${refusal.port}`,
+      attempts: 1,
+      delayMs: 10
+    });
+    assertEqual(refused.proof.result, refusal.expected, `bridge refusal: ${refusal.label}`);
+  } finally {
+    await close(refusalServer);
+  }
+}
+
+const originMatchServer = await listenOriginMatchesHost(20395);
+try {
+  const originScan = await runLocalPortScan({ target: "localtest.me", ports: "20395", timeoutMs: 1000, concurrency: 1 });
+  assertEqual(originScan.summary.findings, 1, "scan sends the Origin a page on the scanned address would send");
+} finally {
+  await close(originMatchServer);
 }
 
 const legacyBridgeServer = await listenLegacySseBridge(20389);
@@ -879,6 +920,44 @@ function listenRootSseInitializeBridge(port) {
       }
 
       json(res, 202, {});
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve(server));
+  });
+}
+
+function listenRefusingBridge(port, status, headers, message) {
+  const server = http.createServer((req, res) => {
+    readBody(req).then((body) => {
+      json(res, status, { jsonrpc: "2.0", id: body.id ?? null, error: { code: -32000, message } }, { connection: "close", ...headers });
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve(server));
+  });
+}
+
+// Accepts only an Origin equal to Host, like DBHub 0.22.4. Chrome always adds the extension's Origin;
+// refusing a missing one stands in for that here.
+function listenOriginMatchesHost(port) {
+  const server = http.createServer((req, res) => {
+    readBody(req).then((body) => {
+      const originHost = req.headers.origin ? new URL(req.headers.origin).host : "";
+      if (originHost !== req.headers.host) {
+        json(res, 403, { error: "Forbidden", message: "Origin does not match Host header" }, { connection: "close" });
+      } else if (req.method !== "POST") {
+        json(res, 405, { error: "Method Not Allowed" }, { connection: "close" });
+      } else {
+        const result = body.method === "tools/list"
+          ? { tools: [{ name: "execute_sql", inputSchema: { type: "object" } }] }
+          : { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "origin-matches-host", version: "1" } };
+        json(res, 200, { jsonrpc: "2.0", id: body.id ?? null, result }, { connection: "close" });
+      }
     });
   });
 

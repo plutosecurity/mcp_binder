@@ -10,8 +10,6 @@ const MCP_ENDPOINT_PATHS = ["/", "/mcp", "/sse", "/messages", "/stream"];
 const ROOT_FAILED_ENDPOINT_PATHS = ["/mcp", "/sse", "/stream"];
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const FORGED_ORIGIN = "https://operator.example";
-const FORGED_HOST = "operator.example";
 const STREAM_SNIPPET_TIMEOUT_MS = 1600;
 const LEGACY_SSE_RPC_REPLY_TIMEOUT_MS = 5000;
 const MAX_BODY_SNIPPET_BYTES = 32768;
@@ -52,14 +50,7 @@ export async function runLocalPortScan(payload = {}, scanSignal, hooks = {}) {
     scanSignal,
     progress.forPhase("endpoints", endpointProbeTargets.length)
   );
-  const headerTested = await mapWithConcurrency(
-    probed,
-    Math.min(concurrency, Math.max(probed.length, 1)),
-    (result) => enrichWithHeaderValidation(result, timeoutMs, scanSignal),
-    scanSignal,
-    progress.forPhase("headers", probed.length)
-  );
-  const findings = headerTested
+  const findings = probed
     .filter((result) => result.mcpDetected || result.toolListingDetected)
     .map((result) => toFinding(target, result));
 
@@ -72,15 +63,13 @@ export async function runLocalPortScan(payload = {}, scanSignal, hooks = {}) {
     ports: portsInput,
     summary: {
       scanned: results.length,
-      responsive: headerTested.filter((result) => result.state === "responsive").length,
+      responsive: probed.filter((result) => result.state === "responsive").length,
       timedOut: results.filter((result) => result.state === "timed_out").length,
-      failed: headerTested.filter((result) => result.state === "closed_or_blocked").length,
-      mcpDetected: headerTested.filter((result) => result.mcpDetected).length,
-      sseDetected: headerTested.filter((result) => result.sseDetected).length,
-      toolListingDetected: headerTested.filter((result) => result.toolListingDetected).length,
-      authRequired: headerTested.filter((result) => result.fingerprint?.auth?.required).length,
-      likelyVulnerable: headerTested.filter((result) => result.headerValidation?.result === "likely_vulnerable").length,
-      weakSignal: headerTested.filter((result) => result.headerValidation?.result === "weak_signal").length,
+      failed: probed.filter((result) => result.state === "closed_or_blocked").length,
+      mcpDetected: probed.filter((result) => result.mcpDetected).length,
+      sseDetected: probed.filter((result) => result.sseDetected).length,
+      toolListingDetected: probed.filter((result) => result.toolListingDetected).length,
+      authRequired: probed.filter((result) => result.fingerprint?.auth?.required).length,
       findings: findings.length
     },
     findings
@@ -88,7 +77,7 @@ export async function runLocalPortScan(payload = {}, scanSignal, hooks = {}) {
 
   if (payload.includeRawResults) {
     scanResult.portResults = results;
-    scanResult.endpointResults = headerTested;
+    scanResult.endpointResults = probed;
   }
 
   return scanResult;
@@ -961,6 +950,8 @@ async function fetchWithTimeout(url, options, timeoutMs, scanSignal) {
     return {
       response: await fetch(url, {
         ...options,
+        // Send the Origin a page served from this address would send, not the extension's own.
+        headers: { ...options.headers, Origin: new URL(url).origin },
         signal: controller.signal
       }),
       timedOut: false,
@@ -980,223 +971,6 @@ async function fetchWithTimeout(url, options, timeoutMs, scanSignal) {
     clearTimeout(timeoutId);
     removeAbortListener?.();
   }
-}
-
-async function enrichWithHeaderValidation(result, timeoutMs, scanSignal) {
-  if (!result.mcpDetected && !result.toolListingDetected) {
-    return {
-      ...result,
-      headerValidation: buildUntestedHeaderValidation("No confirmed MCP service was detected on this port.")
-    };
-  }
-
-  return {
-    ...result,
-    headerValidation: await testHeaderValidation(result, timeoutMs, scanSignal)
-  };
-}
-
-async function testHeaderValidation(result, timeoutMs, scanSignal) {
-  const candidateEndpoints = result.endpointResults
-    .filter(isMcpCandidateEndpoint)
-    .slice(0, 4);
-  const endpointTests = [];
-
-  for (const endpoint of candidateEndpoints) {
-    endpointTests.push({
-      path: endpoint.path,
-      url: endpoint.url,
-      combined: await requestWithForgedHeaders(endpoint.url, "combined", timeoutMs, scanSignal),
-      originOnly: await requestWithForgedHeaders(endpoint.url, "origin_only", timeoutMs, scanSignal),
-      hostOnly: await requestWithForgedHeaders(endpoint.url, "host_only", timeoutMs, scanSignal)
-    });
-  }
-
-  const evaluations = endpointTests.flatMap((test) => [test.combined, test.originOnly, test.hostOnly]);
-  const strongest = strongestHeaderEvaluation(evaluations);
-
-  return {
-    tested: endpointTests.length > 0,
-    forgedOrigin: FORGED_ORIGIN,
-    forgedHost: FORGED_HOST,
-    result: strongest.result,
-    evidence: strongest.evidence,
-    endpointTests,
-    limitations: [
-      "Stage 3 is a direct header-validation probe, not a real DNS rebinding test.",
-      "After MCP discovery, header probing does not send another POST initialize because some MCP servers only allow one handshake per session.",
-      "Browser fetch APIs may block or rewrite forbidden headers such as Host and Origin. The result records request errors when that happens.",
-      "CORS headers are recorded as auxiliary metadata only. They do not drive the vulnerability verdict."
-    ]
-  };
-}
-
-async function requestWithForgedHeaders(url, mode, timeoutMs, scanSignal) {
-  const headers = {
-    accept: "application/json, text/event-stream, text/plain, */*"
-  };
-
-  if (mode === "combined" || mode === "origin_only") {
-    headers.origin = FORGED_ORIGIN;
-  }
-
-  if (mode === "combined" || mode === "host_only") {
-    headers.host = FORGED_HOST;
-  }
-
-  const getResult = await requestWithHeaders(url, "GET", headers, null, timeoutMs, scanSignal);
-  const postResult = buildSkippedHeaderRequest("POST initialize skipped to avoid consuming a one-shot MCP handshake.");
-  const evaluation = evaluateHeaderAcceptance(mode, getResult, postResult);
-
-  return {
-    mode,
-    requestedHeaders: headers,
-    result: evaluation.result,
-    evidence: evaluation.evidence,
-    get: getResult,
-    post: postResult
-  };
-}
-
-function buildSkippedHeaderRequest(reason) {
-  return {
-    method: "POST",
-    status: null,
-    headers: {},
-    bodySnippet: "",
-    jsonRpcDetected: false,
-    mcpDetected: false,
-    toolListingDetected: false,
-    result: "skipped",
-    evidence: reason,
-    skipped: true
-  };
-}
-
-async function requestWithHeaders(url, method, headers, body, timeoutMs, scanSignal) {
-  const result = await fetchWithTimeout(url, {
-    method,
-    headers,
-    cache: "no-store",
-    redirect: "manual",
-    body
-  }, timeoutMs, scanSignal);
-
-  if (!result.response) {
-    return {
-      method,
-      status: null,
-      headers: {},
-      bodySnippet: "",
-      jsonRpcDetected: false,
-      mcpDetected: false,
-      toolListingDetected: false,
-      result: "unknown",
-      evidence: result.error || `${method} request did not complete.`
-    };
-  }
-
-  const contentType = result.response.headers.get("content-type");
-  const bodySnippet = await readBodySnippet(result.response, contentType);
-
-  const corsHeaders = gatherCorsHeaders(result.response.headers);
-
-  return {
-    method,
-    status: result.response.status,
-    headers: {
-      ...gatherInterestingHeaders(result.response.headers),
-      ...corsHeaders
-    },
-    bodySnippet,
-    observedForgedHost: responseContainsHostEvidence(bodySnippet, result.response.headers),
-    observedForgedOrigin: responseContainsOriginEvidence(bodySnippet, result.response.headers),
-    jsonRpcDetected: hasJsonRpcSignal(bodySnippet),
-    mcpDetected: hasJsonRpcSignal(bodySnippet) || hasMcpKeywordSignal(bodySnippet) || isSseResponse(contentType, bodySnippet),
-    toolListingDetected: extractTools(bodySnippet).length > 0,
-    result: "observed",
-    evidence: `${method} returned HTTP ${result.response.status}.`
-  };
-}
-
-function evaluateHeaderAcceptance(mode, getResult, postResult) {
-  const acceptedMcpGet = isSuccessfulHttp(getResult.status) && getResult.mcpDetected;
-  const acceptedMcpPost = isSuccessfulHttp(postResult.status) &&
-    (postResult.jsonRpcDetected || postResult.toolListingDetected || postResult.mcpDetected);
-  const observedHostAndOrigin = (getResult.observedForgedHost && getResult.observedForgedOrigin) ||
-    (postResult.observedForgedHost && postResult.observedForgedOrigin);
-
-  if (mode === "combined" && (acceptedMcpGet || acceptedMcpPost) && observedHostAndOrigin) {
-    return {
-      result: "likely_vulnerable",
-      evidence: `MCP endpoint responded to forged Host ${FORGED_HOST} and Origin ${FORGED_ORIGIN}.`
-    };
-  }
-
-  if (mode === "combined" && (acceptedMcpGet || acceptedMcpPost)) {
-    return {
-      result: "weak_signal",
-      evidence: `MCP endpoint responded to a forged-header probe, but Host transmission was not verified. Requested Host ${FORGED_HOST} and Origin ${FORGED_ORIGIN}.`
-    };
-  }
-
-  if ((mode === "origin_only" || mode === "host_only") && (acceptedMcpGet || acceptedMcpPost)) {
-    return {
-      result: "weak_signal",
-      evidence: `MCP endpoint responded to ${mode === "origin_only" ? `Origin ${FORGED_ORIGIN}` : `Host ${FORGED_HOST}`} alone.`
-    };
-  }
-
-  if (isSuccessfulHttp(getResult.status) || isSuccessfulHttp(postResult.status)) {
-    return {
-      result: "weak_signal",
-      evidence: "Endpoint returned HTTP success to forged-header request, but MCP-specific response evidence was weak."
-    };
-  }
-
-  if (getResult.status || postResult.status) {
-    return {
-      result: "not_vulnerable",
-      evidence: "Endpoint did not return a successful MCP response to forged-header requests."
-    };
-  }
-
-  return {
-    result: "unknown",
-    evidence: "Forged-header requests did not complete. Browser header restrictions or network behavior may have blocked the probe."
-  };
-}
-
-function strongestHeaderEvaluation(evaluations) {
-  const priority = {
-    likely_vulnerable: 3,
-    weak_signal: 2,
-    not_vulnerable: 1,
-    unknown: 0
-  };
-
-  return evaluations.reduce((strongest, current) => {
-    if (!strongest || priority[current.result] > priority[strongest.result]) {
-      return current;
-    }
-
-    return strongest;
-  }, null) || {
-    result: "unknown",
-    evidence: "No header-validation tests ran."
-  };
-}
-
-function buildUntestedHeaderValidation(reason) {
-  return {
-    tested: false,
-    forgedOrigin: FORGED_ORIGIN,
-    forgedHost: FORGED_HOST,
-    result: "unknown",
-    evidence: reason,
-    endpointTests: [],
-    limitations: []
-  };
 }
 
 async function readBodySnippet(response, contentType) {
@@ -1298,15 +1072,6 @@ function toFinding(target, result) {
     }
   }
 
-  if (result.headerValidation?.tested) {
-    evidence.push({
-      path: "header-validation",
-      status: null,
-      contentType: null,
-      bodySnippet: result.headerValidation.evidence
-    });
-  }
-
   if (result.fingerprint?.auth?.required) {
     evidence.push({
       path: "auth",
@@ -1331,28 +1096,6 @@ function toFinding(target, result) {
     jsonRpcDetected: result.jsonRpcDetected,
     toolListingDetected: result.toolListingDetected,
     tools: result.tools,
-    headerValidation: {
-      tested: Boolean(result.headerValidation?.tested),
-      result: result.headerValidation?.result || "unknown",
-      evidence: result.headerValidation?.evidence || "Header validation test did not run.",
-      forgedOrigin: result.headerValidation?.forgedOrigin || FORGED_ORIGIN,
-      forgedHost: result.headerValidation?.forgedHost || FORGED_HOST,
-      limitations: result.headerValidation?.limitations || []
-    },
-    originValidation: {
-      tested: Boolean(result.headerValidation?.tested),
-      result: result.headerValidation?.result || "unknown",
-      evidence: result.headerValidation?.evidence || "Origin validation test did not run.",
-      forgedOrigin: result.headerValidation?.forgedOrigin || FORGED_ORIGIN,
-      limitations: result.headerValidation?.limitations || []
-    },
-    hostValidation: {
-      tested: Boolean(result.headerValidation?.tested),
-      result: result.headerValidation?.result || "unknown",
-      evidence: result.headerValidation?.evidence || "Host validation test did not run.",
-      forgedHost: result.headerValidation?.forgedHost || FORGED_HOST,
-      limitations: result.headerValidation?.limitations || []
-    },
     rebindProof: emptyRebindProof(),
     confidence: classifyConfidence(result),
     severity: classifySeverity(result),
@@ -1405,28 +1148,6 @@ function formatRpcEvidence(label, response) {
   const responseUrl = response.responseUrl && response.responseUrl !== url ? ` responseUrl=${response.responseUrl}` : "";
   const session = response.sessionId ? ` session=${response.sessionId}` : "";
   return `${label}: request=${method} ${url} status=${response.status ?? "no status"}${responseUrl}${session} body=${response.bodySnippet || ""}`.trim();
-}
-
-function gatherCorsHeaders(headers) {
-  const names = [
-    "access-control-allow-origin",
-    "access-control-allow-methods",
-    "access-control-allow-headers",
-    "access-control-allow-credentials",
-    "access-control-max-age",
-    "vary"
-  ];
-  const gathered = {};
-
-  for (const name of names) {
-    const value = headers.get(name);
-
-    if (value) {
-      gathered[name] = value;
-    }
-  }
-
-  return gathered;
 }
 
 function gatherMcpDetectionEvidence(endpointResults, toolAttempts, tools) {
@@ -1698,44 +1419,6 @@ function isSuccessfulHttp(status) {
   return Number.isInteger(status) && status >= 200 && status < 400;
 }
 
-function responseContainsHostEvidence(bodySnippet, headers) {
-  const echoedHost = headers.get("x-observed-host");
-
-  if (echoedHost === FORGED_HOST || echoedHost?.startsWith(`${FORGED_HOST}:`)) {
-    return true;
-  }
-
-  if (!bodySnippet) {
-    return false;
-  }
-
-  try {
-    const parsed = JSON.parse(bodySnippet);
-    const host = String(parsed.host || parsed.headers?.host || "");
-    return host === FORGED_HOST || host.startsWith(`${FORGED_HOST}:`);
-  } catch {
-    return bodySnippet.includes(`\"host\":\"${FORGED_HOST}\"`) ||
-      bodySnippet.includes(`\"host\":\"${FORGED_HOST}:`);
-  }
-}
-
-function responseContainsOriginEvidence(bodySnippet, headers) {
-  if (headers.get("x-observed-origin") === FORGED_ORIGIN) {
-    return true;
-  }
-
-  if (!bodySnippet) {
-    return false;
-  }
-
-  try {
-    const parsed = JSON.parse(bodySnippet);
-    return parsed.origin === FORGED_ORIGIN || parsed.headers?.origin === FORGED_ORIGIN;
-  } catch {
-    return bodySnippet.includes(`\"origin\":\"${FORGED_ORIGIN}\"`);
-  }
-}
-
 function isMcpCandidateEndpoint(endpoint) {
   return endpoint.state === "responsive" &&
     (endpoint.sseDetected ||
@@ -1965,10 +1648,6 @@ function classifySeverity(result) {
   }
 
   if (result.fingerprint?.errors?.jsonRpc?.length) {
-    return "medium";
-  }
-
-  if (result.headerValidation?.result === "likely_vulnerable" || result.headerValidation?.result === "weak_signal") {
     return "medium";
   }
 

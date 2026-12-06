@@ -145,6 +145,7 @@ Common proof outcomes:
 | --- | --- |
 | `rebind_confirmed` | The browser reached the target MCP through the rebound hostname and MCP initialization succeeded. |
 | `blocked_by_host_validation` | The MCP service rejected the rebound host or origin. |
+| `blocked_by_auth` | The MCP service asked for credentials: HTTP 401, or 403 with a `WWW-Authenticate` header. |
 | `blocked_by_lna` | Browser local-network controls blocked the request path. |
 | `blocked_by_cors` | Browser CORS policy blocked the request path. |
 | `dns_not_rebound` | DNS did not transition to the local target during the proof window. |

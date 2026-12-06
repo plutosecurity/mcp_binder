@@ -794,8 +794,7 @@ function toggleVmIpVisibility() {
 function renderScanProgress(progress) {
   const phase = {
     ports: "Port scan",
-    endpoints: "MCP probe",
-    headers: "Header probe"
+    endpoints: "MCP probe"
   }[progress.phase] || "Scan";
   const completed = Number(progress.completed || 0);
   const total = Number(progress.total || 0);
@@ -1278,7 +1277,6 @@ function rebindSummary(finding) {
 
 function signalSummary(finding) {
   return {
-    "Header validation": headerProbeLabel(finding),
     Auth: finding.fingerprint?.auth?.required ? authSummary(finding) : "not required",
     Session: finding.fingerprint?.session?.supported ? (finding.fingerprint.session.id || "supported") : "not required",
     "RPC errors": jsonRpcErrorSummary(finding)
@@ -1322,11 +1320,6 @@ function compactEvidence(finding) {
     });
   }
 
-  evidence.push({
-    label: "Header probe",
-    value: finding.headerValidation?.evidence || "not tested"
-  });
-
   return evidence.filter((item) => item.value);
 }
 
@@ -1340,7 +1333,7 @@ function verdictLabel(finding) {
   }
 
   if (finding.fingerprint?.auth?.required) {
-    return "Needs auth";
+    return "Blocked";
   }
 
   if (finding.mcpDetected) {
@@ -1388,7 +1381,7 @@ function toolAccessResult(finding) {
   }
 
   if (finding.fingerprint?.auth?.required) {
-    return "blocked by auth";
+    return "blocked: token or Host check";
   }
 
   return "no tools returned";
@@ -1437,22 +1430,12 @@ function jsonRpcErrorSummary(finding) {
     .join(" | ");
 }
 
-function headerProbeLabel(finding) {
-  const result = finding.headerValidation?.result || "unknown";
-
-  return {
-    likely_vulnerable: "forged headers accepted",
-    weak_signal: "weak header signal",
-    not_vulnerable: "header probe blocked",
-    unknown: "header probe unknown"
-  }[result] || result.replace(/_/g, " ");
-}
-
 function rebindProofLabel(result) {
   return {
     not_tested: "Not tested",
     rebind_confirmed: "Rebind confirmed",
-    blocked_by_host_validation: "Blocked by Host validation",
+    blocked_by_host_validation: "Blocked by Host/Origin check",
+    blocked_by_auth: "Blocked: token required",
     blocked_by_lna: "Blocked by Local Network Access",
     blocked_by_cors: "Blocked by CORS",
     dns_not_rebound: "DNS did not rebound",
@@ -1534,9 +1517,7 @@ function riskScore(finding) {
   return [
     severityScore(finding.severity),
     finding.tools?.length ? 20 : 0,
-    finding.fingerprint?.auth?.required ? 12 : 0,
-    finding.headerValidation?.result === "likely_vulnerable" ? 10 : 0,
-    finding.headerValidation?.result === "weak_signal" ? 5 : 0
+    finding.fingerprint?.auth?.required ? 12 : 0
   ].reduce((sum, value) => sum + value, 0);
 }
 

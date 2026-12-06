@@ -256,6 +256,7 @@ async function runLegacySseHandshake({ descriptor, fetchImpl, dashboard, session
     throw bridgeError("http_error", `Legacy SSE endpoint failed with HTTP ${open.status}`, {
       status: open.status,
       contentType,
+      wwwAuthenticate: open.headers.get("www-authenticate") || "",
       bodyPreview: bodyPreview.slice(0, 240)
     });
   }
@@ -546,7 +547,9 @@ async function postRpc(fetchImpl, url, rpc, session = {}) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
-    "MCP-Protocol-Version": session.protocolVersion || DEFAULT_PROTOCOL_VERSION
+    "MCP-Protocol-Version": session.protocolVersion || DEFAULT_PROTOCOL_VERSION,
+    // Send the Origin the rebound attack page would send, not the extension's own.
+    "Origin": new URL(url).origin
   };
 
   if (session.mcpSessionId) {
@@ -568,6 +571,7 @@ async function postRpc(fetchImpl, url, rpc, session = {}) {
     throw bridgeError("http_error", `MCP bridge request failed with HTTP ${response.status}`, {
       status: response.status,
       contentType,
+      wwwAuthenticate: response.headers.get("www-authenticate") || "",
       bodyPreview: text.slice(0, 240),
       body: safeParseRpcText(text, contentType, rpc.id)
     });
@@ -1002,6 +1006,8 @@ function classifyBridgeError(error, descriptor) {
     result = "mcp_not_detected";
   } else if (error?.message?.includes("Failed to fetch")) {
     result = "dns_not_rebound";
+  } else if (code === "http_error" && isAuthRefusal(error.details)) {
+    result = "blocked_by_auth";
   } else if (code === "http_error" && error?.details?.status === 403) {
     result = "blocked_by_host_validation";
   } else if (code === "http_error" && error?.details?.status === 404) {
@@ -1017,6 +1023,11 @@ function classifyBridgeError(error, descriptor) {
     error: error instanceof Error ? error.message : String(error),
     details: error?.details || {}
   };
+}
+
+// A 403 is ambiguous; WWW-Authenticate is how a server says the missing piece is credentials.
+function isAuthRefusal(details = {}) {
+  return details.status === 401 || (details.status === 403 && Boolean(details.wwwAuthenticate));
 }
 
 function retryableBridgeError(error) {

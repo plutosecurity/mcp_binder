@@ -420,6 +420,14 @@ for (const refusal of refusalCases) {
   }
 }
 
+const originMatchServer = await listenOriginMatchesHost(20395);
+try {
+  const originScan = await runLocalPortScan({ target: "localtest.me", ports: "20395", timeoutMs: 1000, concurrency: 1 });
+  assertEqual(originScan.summary.findings, 1, "scan sends the Origin a page on the scanned address would send");
+} finally {
+  await close(originMatchServer);
+}
+
 const legacyBridgeServer = await listenLegacySseBridge(20389);
 try {
   const legacyBridgeDashboard = createMemoryDashboard({ now: () => "2026-07-14T00:00:00.000Z" });
@@ -925,6 +933,31 @@ function listenRefusingBridge(port, status, headers, message) {
   const server = http.createServer((req, res) => {
     readBody(req).then((body) => {
       json(res, status, { jsonrpc: "2.0", id: body.id ?? null, error: { code: -32000, message } }, { connection: "close", ...headers });
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve(server));
+  });
+}
+
+// Accepts only an Origin equal to Host, like DBHub 0.22.4. Chrome always adds the extension's Origin;
+// refusing a missing one stands in for that here.
+function listenOriginMatchesHost(port) {
+  const server = http.createServer((req, res) => {
+    readBody(req).then((body) => {
+      const originHost = req.headers.origin ? new URL(req.headers.origin).host : "";
+      if (originHost !== req.headers.host) {
+        json(res, 403, { error: "Forbidden", message: "Origin does not match Host header" }, { connection: "close" });
+      } else if (req.method !== "POST") {
+        json(res, 405, { error: "Method Not Allowed" }, { connection: "close" });
+      } else {
+        const result = body.method === "tools/list"
+          ? { tools: [{ name: "execute_sql", inputSchema: { type: "object" } }] }
+          : { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "origin-matches-host", version: "1" } };
+        json(res, 200, { jsonrpc: "2.0", id: body.id ?? null, result }, { connection: "close" });
+      }
     });
   });
 

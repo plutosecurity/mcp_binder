@@ -950,6 +950,8 @@ async function fetchWithTimeout(url, options, timeoutMs, scanSignal) {
     return {
       response: await fetch(url, {
         ...options,
+        // Send the Origin a page served from this address would send, not the extension's own.
+        headers: { ...options.headers, Origin: new URL(url).origin },
         signal: controller.signal
       }),
       timedOut: false,

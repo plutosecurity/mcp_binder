@@ -1,47 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
-  <title id="title">MCP Binder</title>
-  <desc id="desc">Research framework for turning MCP DNS rebinding into a live attack lab.</desc>
+  <title id="title">MCP Binder by Pluto Security</title>
+  <desc id="desc">Research framework for turning MCP DNS rebinding into a live attack lab, from Pluto Security.</desc>
   <defs>
     <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
-      <stop offset="0" stop-color="#07120f"/>
-      <stop offset=".52" stop-color="#10241e"/>
-      <stop offset="1" stop-color="#17130b"/>
+      <stop offset="0" stop-color="#111013"/>
+      <stop offset=".6" stop-color="#1a1214"/>
+      <stop offset="1" stop-color="#2a140c"/>
     </linearGradient>
-    <radialGradient id="pulse" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#55f0b2" stop-opacity=".45"/>
-      <stop offset=".55" stop-color="#55f0b2" stop-opacity=".10"/>
-      <stop offset="1" stop-color="#55f0b2" stop-opacity="0"/>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fa673a" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#fa673a" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fa673a" stop-opacity="0"/>
     </radialGradient>
     <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse">
-      <path d="M42 0H0v42" fill="none" stroke="#f0d96a" stroke-opacity=".10" stroke-width="1"/>
+      <path d="M42 0H0v42" fill="none" stroke="#ffb89f" stroke-opacity=".08" stroke-width="1"/>
     </pattern>
   </defs>
   <rect width="1280" height="420" fill="url(#bg)"/>
   <rect width="1280" height="420" fill="url(#grid)"/>
-  <circle cx="1048" cy="278" r="154" fill="url(#pulse)"/>
+  <circle cx="1048" cy="278" r="170" fill="url(#glow)"/>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M812 278h92" stroke="#f8f0c8" stroke-width="7"/>
-    <path d="M904 278c48-92 140-92 188 0" stroke="#42d99c" stroke-width="7"/>
-    <path d="M904 278c48 92 140 92 188 0" stroke="#f2cf3b" stroke-width="7"/>
-    <path d="M1092 278h94" stroke="#f8f0c8" stroke-width="7"/>
-    <path d="M956 218l92 120" stroke="#f8f0c8" stroke-opacity=".55" stroke-width="4" stroke-dasharray="10 16"/>
-    <path d="M956 338l92-120" stroke="#f8f0c8" stroke-opacity=".55" stroke-width="4" stroke-dasharray="10 16"/>
+    <path d="M812 278h92" stroke="#fdf2d4" stroke-width="7"/>
+    <path d="M904 278c48-92 140-92 188 0" stroke="#39bf97" stroke-width="7"/>
+    <path d="M904 278c48 92 140 92 188 0" stroke="#fa673a" stroke-width="7"/>
+    <path d="M1092 278h94" stroke="#fdf2d4" stroke-width="7"/>
+    <path d="M956 218l92 120" stroke="#fdf2d4" stroke-opacity=".5" stroke-width="4" stroke-dasharray="10 16"/>
+    <path d="M956 338l92-120" stroke="#fdf2d4" stroke-opacity=".5" stroke-width="4" stroke-dasharray="10 16"/>
   </g>
   <g>
-    <circle cx="812" cy="278" r="18" fill="#f8f0c8"/>
-    <circle cx="904" cy="278" r="24" fill="#42d99c"/>
-    <circle cx="1092" cy="278" r="24" fill="#f2cf3b"/>
-    <circle cx="1186" cy="278" r="18" fill="#f8f0c8"/>
-    <circle cx="956" cy="218" r="11" fill="#42d99c"/>
-    <circle cx="956" cy="338" r="11" fill="#f2cf3b"/>
-    <circle cx="1048" cy="218" r="11" fill="#f2cf3b"/>
-    <circle cx="1048" cy="338" r="11" fill="#42d99c"/>
+    <circle cx="812" cy="278" r="18" fill="#fdf2d4"/>
+    <circle cx="904" cy="278" r="24" fill="#39bf97"/>
+    <circle cx="1092" cy="278" r="24" fill="#fa673a"/>
+    <circle cx="1186" cy="278" r="18" fill="#fdf2d4"/>
+    <circle cx="956" cy="218" r="11" fill="#9fe384"/>
+    <circle cx="956" cy="338" r="11" fill="#ffb89f"/>
+    <circle cx="1048" cy="218" r="11" fill="#ffb89f"/>
+    <circle cx="1048" cy="338" r="11" fill="#9fe384"/>
   </g>
-  <g transform="translate(84 126)">
-    <text x="0" y="0" fill="#fffbed" font-family="Inter, Arial, sans-serif" font-size="92" font-weight="900">MCP Binder</text>
-    <text x="2" y="58" fill="#f6f1d7" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="650">Research framework for turning MCP DNS rebinding into a live attack lab</text>
-    <text x="2" y="102" fill="#f6f1d7" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="750">Discover. Rebind. Operate.</text>
-    <rect x="2" y="142" width="390" height="4" rx="2" fill="#42d99c"/>
-    <rect x="402" y="142" width="116" height="4" rx="2" fill="#f2cf3b"/>
+  <g transform="translate(84 116)">
+    <text x="0" y="0" fill="#fdf2d4" font-family="Unbounded, Poppins, Inter, Arial, sans-serif" font-size="88" font-weight="900">MCP Binder</text>
+    <text x="2" y="56" fill="#ffb89f" font-family="Poppins, Inter, Arial, sans-serif" font-size="26" font-weight="600">Research framework for turning MCP DNS rebinding into a live attack lab</text>
+    <text x="2" y="100" fill="#fdf2d4" font-family="Poppins, Inter, Arial, sans-serif" font-size="34" font-weight="700">Discover. Rebind. Operate.</text>
+    <rect x="2" y="132" width="390" height="4" rx="2" fill="#fa673a"/>
+    <rect x="402" y="132" width="116" height="4" rx="2" fill="#39bf97"/>
+    <text x="2" y="204" fill="#fdf2d4" fill-opacity=".85" font-family="Poppins, Inter, Arial, sans-serif" font-size="24" font-weight="600">by</text>
+    <svg x="38" y="174" width="147" height="45" viewBox="0 0 84 26">
+<path d="M42 25.5661C65.196 25.5661 84 19.8429 84 12.7831C84 5.72318 65.196 1.52588e-05 42 1.52588e-05C18.804 1.52588e-05 0 5.72318 0 12.7831C0 19.8429 18.804 25.5661 42 25.5661Z" fill="#F8F872"/>
+<path d="M42 2.0519C53.0203 2.0519 63.3538 3.35004 71.0975 5.70613C74.6866 6.79859 77.5901 8.10041 79.4946 9.46998C80.611 10.273 81.9412 11.4997 81.9412 12.7806C81.9412 14.0615 80.611 15.2882 79.4946 16.0912C77.5901 17.462 74.6866 18.7638 71.0975 19.855C63.3538 22.2111 53.0203 23.5093 42 23.5093C30.9797 23.5093 20.6462 22.2111 12.9025 19.855C9.31344 18.7626 6.40986 17.4608 4.50543 16.0912C3.38895 15.2882 2.05881 14.0615 2.05881 12.7806C2.05881 11.4997 3.38895 10.273 4.50543 9.46998C6.40986 8.09918 9.31344 6.79735 12.9025 5.70613C20.6462 3.35004 30.9797 2.0519 42 2.0519ZM42 1.52588e-05C18.8035 1.52588e-05 0 5.72338 0 12.7831C0 19.8427 18.8035 25.5661 42 25.5661C65.1965 25.5661 84 19.8427 84 12.7831C84 5.72338 65.1953 1.52588e-05 42 1.52588e-05Z" fill="#171717"/>
+<path d="M21.4583 9.22351H17.3036C16.8936 9.22351 16.5119 9.38485 16.2279 9.67798C15.9426 9.9711 15.7944 10.3578 15.8043 10.7643V14.751L15.7956 15.0442C15.7845 15.3767 15.908 15.6895 16.1377 15.9272C16.3699 16.1649 16.6811 16.2967 17.0121 16.2967H17.2122C17.5457 16.2967 17.8569 16.1649 18.0891 15.9248C18.3213 15.6846 18.4423 15.3693 18.4287 15.0368L18.409 14.4949H21.4583C23.6641 14.4949 24.8756 13.5588 24.8756 11.8629C24.8756 10.1669 23.727 9.22227 21.4583 9.22227V9.22351ZM21.4583 12.7041H18.4053V11.2064H21.4583C21.7164 11.2064 22.5043 11.2064 22.5043 11.9787C22.5043 12.7041 21.746 12.7041 21.4583 12.7041Z" fill="#171717"/>
+<path d="M34.1105 14.352C33.8845 14.1352 33.5819 14.0219 33.2707 14.0367L32.626 14.065L29.0197 14.1475L29.0246 10.5845C29.0419 10.226 28.9147 9.88489 28.6652 9.62502C28.417 9.36514 28.0798 9.22227 27.7204 9.22227C27.361 9.22227 27.03 9.36268 26.7818 9.61763C26.5335 9.87257 26.4026 10.21 26.4137 10.5647L26.4199 10.7643V14.7473L26.4174 14.8594C26.4039 15.24 26.5447 15.6009 26.8102 15.8743C27.0757 16.1477 27.4326 16.298 27.8143 16.298H32.4988L33.2904 16.3177C33.6066 16.3324 33.8956 16.2105 34.1192 15.9937C34.3402 15.777 34.465 15.4863 34.465 15.176C34.465 14.8656 34.3378 14.57 34.1093 14.352H34.1105Z" fill="#171717"/>
+<path d="M44.7368 9.61032C44.4985 9.35907 44.1761 9.22359 43.8315 9.22359H43.7858C43.4499 9.22359 43.135 9.35537 42.8978 9.59307C42.6595 9.83078 42.5323 10.1485 42.5335 10.4823L42.5422 11.5033C42.5533 12.5638 42.3137 13.3483 41.832 13.836C41.4504 14.2203 40.9292 14.4149 40.2796 14.4149C39.5583 14.4149 38.9889 14.2067 38.5851 13.8003C38.0985 13.3101 37.8576 12.5305 37.8688 11.4787L37.8774 10.4823C37.8823 10.1473 37.7527 9.83078 37.5155 9.59307C37.2784 9.35537 36.9635 9.22359 36.6251 9.22359C36.2867 9.22359 35.9631 9.3566 35.726 9.6017C35.4876 9.84925 35.3616 10.1707 35.3727 10.5106L35.3814 10.7644L35.4147 12.4677C35.4678 14.942 37.3303 16.4766 40.2796 16.4766C43.2288 16.4766 44.9443 14.9482 45.0172 12.4886L45.0802 10.5303C45.0975 10.1855 44.9752 9.85911 44.7356 9.61032H44.7368Z" fill="#171717"/>
+<path d="M56.5685 9.50305C56.3647 9.30599 56.0992 9.20377 55.8127 9.21239L55.5669 9.22347H47.9146L47.533 9.20992C47.2526 9.205 46.9821 9.30353 46.7771 9.50059C46.5733 9.69765 46.4609 9.95998 46.4609 10.2445C46.4609 10.529 46.5733 10.795 46.7771 10.9921C46.9784 11.1867 47.2415 11.2963 47.5292 11.2827L48.2357 11.263H50.3945L50.4378 12.2841V14.7522L50.4316 14.953C50.418 15.3089 50.5502 15.6464 50.7972 15.9013C51.0454 16.1575 51.3776 16.2967 51.7358 16.2967C52.094 16.2967 52.4324 16.1526 52.6806 15.894C52.9301 15.6316 53.0573 15.2929 53.04 14.9321L53.0375 14.8471L53.0351 12.2693L53.0795 11.2618H55.1754L55.8201 11.2815C56.1078 11.2901 56.3709 11.1855 56.5747 10.9884C56.776 10.7913 56.8884 10.529 56.8884 10.2457C56.8884 9.96245 56.776 9.69888 56.571 9.50182L56.5685 9.50305Z" fill="#171717"/>
+<path d="M63.0145 9.04257C58.4411 9.04257 57.8125 10.8444 57.8125 12.7892C57.8125 16.0702 60.311 16.5235 63.0145 16.5235C67.5767 16.5235 68.2054 14.729 68.2054 12.7892C68.2054 10.8494 67.5767 9.04257 63.0145 9.04257ZM63.0145 14.3238C61.0594 14.3238 60.1294 14.0947 60.1294 12.7892C60.1294 11.4837 61.0594 11.241 63.0145 11.241C64.9696 11.241 65.886 11.4726 65.886 12.7892C65.886 14.1058 64.9189 14.3238 63.0145 14.3238Z" fill="#171717"/>
+    </svg>
+    <text x="196" y="204" fill="#fdf2d4" fill-opacity=".85" font-family="Poppins, Inter, Arial, sans-serif" font-size="24" font-weight="600">Security research</text>
   </g>
 </svg>

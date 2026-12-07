@@ -9,7 +9,10 @@
   <img alt="Chrome extension" src="https://img.shields.io/badge/Chrome-extension-f3c735?style=flat-square">
   <img alt="Singularity of Origin" src="https://img.shields.io/badge/engine-Singularity-5d8fd8?style=flat-square">
   <img alt="Node.js runtime" src="https://img.shields.io/badge/runtime-Node.js-55b86b?style=flat-square">
+  <a href="https://pluto.security"><img alt="By Pluto Security" src="https://img.shields.io/badge/by-Pluto%20Security-fa673a?style=flat-square"></a>
 </p>
+
+MCP Binder is built by the research team at [Pluto Security](https://pluto.security), a next-generation AI security and governance platform designed to protect the rapidly emerging ecosystem of AI builders, low-code/no-code tools, and agentic applications.
 
 MCP Binder turns local MCP DNS-rebinding bugs into a live, repeatable lab.
 
@@ -147,6 +150,12 @@ For the full setup flow, read [docs/deployment.md](docs/deployment.md). For conf
 | [Security Hardening](docs/security-hardening.md) | Implemented controls, HTTP dashboard risk, TLS guidance, and residual hardening notes. |
 | [Security Policy](SECURITY.md) | How to report vulnerabilities in MCP Binder itself. |
 | [Testing](docs/testing.md) | Mock MCP demo mode and local regression checks. |
+
+## About Pluto Security
+
+[Pluto Security](https://pluto.security) discovers the AI tools, MCP servers, browser and IDE extensions, and agent skills running across an organization's endpoints, and enforces policy on them. MCP Binder comes out of the research behind that product, including the DNS-rebinding findings above.
+
+Read more of our research on the [Pluto blog](https://pluto.security/blog). To report a vulnerability in MCP Binder itself, see [SECURITY.md](SECURITY.md).
 
 ## License
 

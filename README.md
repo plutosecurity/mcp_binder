@@ -12,7 +12,7 @@
   <a href="https://pluto.security"><img alt="By Pluto Security" src="https://img.shields.io/badge/by-Pluto%20Security-fa673a?style=flat-square"></a>
 </p>
 
-MCP Binder is built by the research team at [Pluto Security](https://pluto.security), a next-generation AI security and governance platform designed to protect the rapidly emerging ecosystem of AI builders, low-code/no-code tools, and agentic applications.
+MCP Binder is built by the research team at [Pluto Security](https://pluto.security). Pluto protects every layer of the AI atmosphere: tools, supply chain, artifacts and runtime, so everyone can safely launch themselves into the AI space.
 
 MCP Binder turns local MCP DNS-rebinding bugs into a live, repeatable lab.
 
@@ -153,7 +153,7 @@ For the full setup flow, read [docs/deployment.md](docs/deployment.md). For conf
 
 ## About Pluto Security
 
-[Pluto Security](https://pluto.security) discovers the AI tools, MCP servers, browser and IDE extensions, and agent skills running across an organization's endpoints, and enforces policy on them. MCP Binder comes out of the research behind that product, including the DNS-rebinding findings above.
+Pluto's researchers continuously discover vulnerabilities, even in the farthest quadrants of the AI atmosphere. MCP Binder came out of that research, including the DNS-rebinding findings above.
 
 Read more of our research on the [Pluto blog](https://pluto.security/blog). To report a vulnerability in MCP Binder itself, see [SECURITY.md](SECURITY.md).
 
